@@ -1,0 +1,189 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=1.4cm,bottom=1.5cm,left=1.5cm,right=1.5cm,columnsep=0.6cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[colorlinks=true,urlcolor=navy,linkcolor=navy]{hyperref}
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{grey}{HTML}{555555}
+\pagestyle{empty}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\setlist{nosep,leftmargin=1.2em}
+\titleformat{\section}{\color{navy}\bfseries\small\scshape}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\color{navy}\bfseries\itshape\small}{\thesubsection}{0.4em}{}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3pt}{1pt}
+\captionsetup{font=footnotesize,labelfont={bf,color=navy},skip=2pt}
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{3pt}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\floatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\newcommand{\hd}[1]{\textcolor{navy}{\textbf{#1}}}
+\newcommand{\StudentName}{Manahil Rasool}
+\newcommand{\RollNo}{70177665}
+\newcommand{\SectionName}{C}
+\newcommand{\RepoLink}{\url{https://github.com/manahil123610/AI101-ML-Assignment-70177665}}
+\newcommand{\titleblock}[2]{%
+\twocolumn[{%
+\begin{center}
+{\color{navy}\Large\bfseries #1: #2}\\[3pt]
+{\small \StudentName \;|\; Roll No.\ \RollNo \;|\; Section: \SectionName \;|\; AI-101, The University of Lahore (Fall 2026)}\\[1pt]
+{\footnotesize\color{grey} Repository: \RepoLink}
+\end{center}
+\vspace{-2pt}\hrule height 0.6pt\vspace{3pt}
+}]}
+\newcommand{\panel}[3]{\begin{tabular}{@{}c@{}}\includegraphics[height=#2]{#1}\\[-1pt]{\scriptsize #3}\end{tabular}}
+\begin{document}
+\titleblock{B3}{Predicting Star Ratings of E-Commerce Clothing Reviews}
+
+\begin{figure*}[t]
+\centering
+\panel{fig_rating_distribution.png}{3.3cm}{(a) Rating distribution (test split)}\hfill
+\panel{fig_class_weight_val.png}{3.3cm}{(b) Validation macro-F1, class weights}\hfill
+\panel{fig_ablation_test.png}{3.3cm}{(c) Ablation, test macro-F1}
+\caption{Class imbalance (a), effect of class weighting on validation macro-F1 (b), and structured/text/combined ablation on the test set (c).}
+\end{figure*}
+
+\section{Introduction}
+Online stores receive thousands of free-text reviews, and a star rating predicted from the text can help triage unhappy customers or check rating consistency. I built a pipeline that combines TF-IDF text features with numeric and categorical metadata to predict 1--5 star ratings. The main finding is that a class-balanced Logistic Regression reaches test macro-F1 0.469 (ordinal MAE 0.48 stars) and that almost all of the signal comes from the text rather than the structured fields.
+
+\section{Problem Statement}
+Input $X$: review title and text, reviewer age, positive-feedback count, and product division, department and class. Output $y\in\{1,\dots,5\}$: star rating. This is supervised, ordinal, 5-class classification with strong imbalance (about 55\% five-star), so the primary metric is macro-F1; I also report accuracy, weighted-F1, per-class recall and ordinal MAE. The column \texttt{Recommended IND} is \emph{not} used: the customer fills it in at the same moment as the rating, so it would not exist when a rating has to be predicted and would leak the answer.
+
+\section{Dataset Used}
+Women's E-Commerce Clothing Reviews (Kaggle, \texttt{nicapotato/womens-ecommerce-clothing-reviews}; licence as stated on the dataset page), 23,486 anonymised customer reviews of clothing from one retailer. Cleaning: rows with empty review text were dropped, missing titles were set to empty, title and text were merged into one field, and duplicate reviews (same text and rating) were removed, leaving 22,637 reviews.
+
+\section{Dataset Statistics}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Dataset statistics (after cleaning).}
+\begin{tabular}{@{}p{1.9cm}p{5.8cm}@{}}
+\toprule
+\hd{Item} & \hd{Value}\\
+\midrule
+Reviews & 22,637 (from 23,486 raw)\\
+Inputs & 1 text field (title + review); 4 numeric (age, log(1+feedback), review length, word count); 3 categorical (division, department, class)\\
+Rating mix & 1: 3.6\%, 2: 6.8\%, 3: 12.5\%, 4: 21.7\%, 5: 55.4\% (from stratified test split, $n$=3,396)\\
+Split 70/15/15 & train 15,845 / val 3,396 / test 3,396\\
+3-class train & positive 12,210; neutral 1,976; negative 1,659\\
+Text features & TF-IDF, 20,000 uni/bi-grams\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+Fig.~1(a) shows the skew toward five stars: a model that always predicts 5 stars would score 55.4\% accuracy, so accuracy alone is misleading and macro-F1 is used.
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised multi-class classification. Models: multinomial Logistic Regression and Linear SVM on the combined features (TF-IDF + scaled numeric + one-hot categorical), and a Random Forest on the structured features only. Each was run with and without class weighting. The best model by validation macro-F1 was then ablated (structured only, text only, combined) and re-trained on a 3-class version (negative 1--2, neutral 3, positive 4--5).
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 train/validation/test split, seed 42. Imputers, scalers, the one-hot encoder and the TF-IDF vocabulary are all inside a \texttt{ColumnTransformer}/\texttt{Pipeline}, so they are fitted on the training split only. Models were compared on the validation split; the selected model was evaluated once on the test split.
+
+\subsection{Parameter Settings}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Settings (no grid search; choice by validation macro-F1).}
+\begin{tabular}{@{}p{1.75cm}p{4.0cm}p{2.0cm}@{}}
+\toprule
+\hd{Component} & \hd{Setting / range} & \hd{Chosen}\\
+\midrule
+TF-IDF & max 20,000 features, n-grams (1,2), English stop words, min\_df 2 & fixed\\
+Numeric & median imputer + StandardScaler & fixed\\
+Categorical & most-frequent imputer + one-hot (ignore unseen) & fixed\\
+Log. Reg. & max\_iter 1000, C default; class\_weight \{None, balanced\} & balanced\\
+Linear SVM & C default; class\_weight \{None, balanced\} & compared\\
+Random Forest & 200 trees, structured features only; class\_weight \{None, balanced\} & compared\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Validation results with and without class weights.}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\hd{Model} & \multicolumn{2}{c}{\hd{No weights}} & \multicolumn{2}{c}{\hd{Balanced}}\\
+ & Acc. & Macro-F1 & Acc. & Macro-F1\\
+\midrule
+Logistic Regression & 0.646 & 0.403 & 0.602 & \textbf{0.447}\\
+Linear SVM & 0.630 & 0.418 & 0.616 & 0.428\\
+Random Forest (struct.) & 0.500 & 0.191 & 0.500 & 0.184\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Test results, Logistic Regression (balanced): accuracy 0.613, macro-F1 0.469, weighted-F1 0.623, ordinal MAE 0.482.}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\hd{Rating} & \hd{Precision} & \hd{Recall} & \hd{F1} & \hd{Support}\\
+\midrule
+1 & 0.36 & 0.44 & 0.40 & 123\\
+2 & 0.30 & 0.33 & 0.32 & 232\\
+3 & 0.37 & 0.42 & 0.39 & 424\\
+4 & 0.41 & 0.46 & 0.43 & 736\\
+5 & 0.84 & 0.76 & 0.80 & 1,881\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Ablation and re-framing (macro-F1; test unless noted).}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\hd{Setup} & \hd{Acc.} & \hd{Macro-F1} & \hd{Val.\ macro-F1}\\
+\midrule
+Structured only & 0.277 & 0.196 & 0.204\\
+Text only & 0.612 & 0.459 & 0.449\\
+Combined (5-class) & 0.613 & 0.469 & 0.447\\
+Combined, 3-class & 0.802 & 0.628 & ---\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+\begin{figure*}[t]
+\centering
+\panel{fig_confusion_5class.png}{4.2cm}{(a) 5-class confusion matrix (test)}\hfill
+\panel{fig_confusion_3class.png}{4.2cm}{(b) 3-class confusion matrix (test)}
+\caption{Confusion matrices of the final Logistic Regression models on the 3,396 test reviews.}
+\end{figure*}
+\textbf{Class weights.} Balancing raised Logistic Regression validation macro-F1 from 0.403 to 0.447 but lowered accuracy from 0.646 to 0.602, since minority ratings are predicted more often. It helped the SVM slightly (0.418 to 0.428) and did not help the Random Forest, which sees only structured fields and is a weak comparator.
+
+\textbf{Confused ratings.} Errors are mostly between neighbouring stars (Fig.~2(a)): 231 of 736 four-star reviews (31\%) are predicted as 5, 358 of 1,881 five-star reviews (19\%) as 4, and 94 of 232 two-star reviews (41\%) as 3. About 92\% of predictions are within one star, consistent with the ordinal MAE of 0.48. I read this mainly as label ambiguity, since a 4- and a 5-star review often express the same sentiment and differ in the reviewer's personal scale, rather than a pure modelling failure.
+
+\textbf{Do structured features help?} Structured features alone are weak (macro-F1 0.196). Adding them to the text gave +0.010 on the test set but $-$0.002 on validation, so I conclude they add little beyond the text.
+
+\textbf{3-class framing.} Merging ratings raises accuracy to 0.802 and macro-F1 to 0.628 (negative F1 0.53, neutral 0.44, positive 0.92), but the scores are not directly comparable to the 5-class case, and always predicting ``positive'' already gives 77.1\% accuracy (2,617 of 3,396). For a business the 3-class view is more actionable, e.g.\ flagging negative reviews (recall 0.56), though neutral reviews remain hard.
+
+\textbf{Misclassified reviews.} The three worst test errors are five-star reviews predicted as 1 star. Each is a long narrative that opens with hedging or negative words (``cheap looking or smelly'', ``looked just ok'', ``very hesitant'', ``mildly disappointed'') before turning positive (``I'm so glad'', ``must have''). A bag-of-words model counts those negative n-grams and misses the contrast. Such 5$\to$1 errors are rare (8 of 1,881 five-star reviews) and are the worst cases, not typical ones.
+
+\textbf{Limitations.} Only the selected model was scored on the test set (the others on validation); there was no hyperparameter search or cross-validation; one retailer's data.
+
+\section{Conclusion}
+Class-balanced Logistic Regression on TF-IDF features worked best, the text carried nearly all signal, and the 3-class version was more reliable. Next I would tune $C$ and the n-gram range with CV, try sentence embeddings, and use an ordinal model.
+
+\section*{\color{navy}\small\scshape AI Use Disclosure}
+{\footnotesize I used Claude (Anthropic) to draft the report text and LaTeX layout from the outputs of my notebook, and to review the notebook for issues. The following were substantially assisted by AI: all report sections. I verified this content by checking every number, table and figure against my notebook outputs. All experiments and results were produced and checked by me, and I take full responsibility for this work.}
+
+\section*{\color{navy}\small\scshape References}
+{\footnotesize
+[1] N.\ Potato, Women's E-Commerce Clothing Reviews, Kaggle, \url{https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews}.\\[0pt]
+[2] F.\ Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \textit{JMLR}, 12:2825--2830, 2011.}
+\end{document}

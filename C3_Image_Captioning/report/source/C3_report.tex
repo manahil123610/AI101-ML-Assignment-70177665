@@ -1,0 +1,151 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=1.4cm,bottom=1.5cm,left=1.5cm,right=1.5cm,columnsep=0.6cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[colorlinks=true,urlcolor=navy,linkcolor=navy]{hyperref}
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{grey}{HTML}{555555}
+\pagestyle{empty}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\setlist{nosep,leftmargin=1.2em}
+\titleformat{\section}{\color{navy}\bfseries\small\scshape}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\color{navy}\bfseries\itshape\small}{\thesubsection}{0.4em}{}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3pt}{1pt}
+\captionsetup{font=footnotesize,labelfont={bf,color=navy},skip=2pt}
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{3pt}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\floatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\newcommand{\hd}[1]{\textcolor{navy}{\textbf{#1}}}
+\newcommand{\StudentName}{Manahil Rasool}
+\newcommand{\RollNo}{70177665}
+\newcommand{\SectionName}{C}
+\newcommand{\RepoLink}{\url{https://github.com/manahil123610/AI101-ML-Assignment-70177665}}
+\newcommand{\titleblock}[2]{%
+\twocolumn[{%
+\begin{center}
+{\color{navy}\Large\bfseries #1: #2}\\[3pt]
+{\small \StudentName \;|\; Roll No.\ \RollNo \;|\; Section: \SectionName \;|\; AI-101, The University of Lahore (Fall 2026)}\\[1pt]
+{\footnotesize\color{grey} Repository: \RepoLink}
+\end{center}
+\vspace{-2pt}\hrule height 0.6pt\vspace{3pt}
+}]}
+\newcommand{\panel}[3]{\begin{tabular}{@{}c@{}}\includegraphics[height=#2]{#1}\\[-1pt]{\scriptsize #3}\end{tabular}}
+
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\fig}[3]{\IfFileExists{#1}{\panel{#1}{#2}{#3}}{\fbox{\footnotesize missing \detokenize{#1}}}}
+
+\begin{document}
+\titleblock{C3}{Image Captioning with a CNN Encoder and an LSTM Decoder}
+
+\begin{figure*}[t]
+\centering
+\fig{caption_lengths.png}{3.6cm}{(a) Caption lengths}\hfill
+\fig{loss_curves.png}{3.6cm}{(b) Training and validation loss}\hfill
+\fig{examples.png}{3.6cm}{(c) Good and poor examples}
+\caption{Caption length distribution (a), loss curves of both models (b), and three good and three poor test captions with images (c).}
+\end{figure*}
+
+\section{Introduction}
+Image captioning turns a picture into a sentence and is useful for accessibility and image search. I trained a CNN--LSTM captioner on Flickr8k with two frozen ImageNet backbones and compared greedy and beam-search decoding. Main finding: \TODO{one sentence, e.g.\ best BLEU-4 and which model/decoding}.
+
+\section{Problem Statement}
+Input $X$: an RGB image. Output $y=(w_1,\dots,w_T)$: a caption, a sequence of words. The task is supervised sequence generation (image $\to$ text), scored by corpus BLEU-1 to BLEU-4 against the five human reference captions of each test image. Constraint: small dataset (8,091 images), so overfitting is a risk.
+
+\section{Dataset Used}
+Flickr8k (Hodosh et al., 2013; Kaggle \texttt{adityajn105/flickr8k}; licence as stated on the dataset page): 8,091 images, each with 5 human captions (40,455 captions). Preprocessing: captions lowercased, punctuation removed, \texttt{<start>}/\texttt{<end>} tokens added, words with training frequency below 5 mapped to \texttt{<unk>}, captions truncated to 35 words.
+
+\section{Dataset Statistics}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Dataset statistics.}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\hd{Item} & \hd{Value}\\
+\midrule
+Images / captions & 8,091 / 40,455\\
+Split by image (train/val/test) & 6,000 / 1,000 / 1,091\\
+Caption length (words) & mean \TODO{x}, median \TODO{x}, max \TODO{x}\\
+Vocabulary, before / after min-freq 5 & \TODO{x} / \TODO{x}\\
+Most frequent words & \TODO{top words}\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+All five captions of an image stay in the same split. The vocabulary is built from training captions only. Fig.~1(a) shows the caption-length distribution.
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised image-to-text generation with a ``merge'' architecture: an image vector (dense layer) is added to the LSTM output over the caption prefix at every time step, followed by a softmax over the vocabulary. This is equivalent to predicting the next word from (image, prefix), but trains faster. Model 1 uses frozen ResNet-50 features and Model 2 uses frozen EfficientNet-B0 features with the same decoder, which isolates the effect of the backbone.
+
+\subsection{Data Split Approach}
+Random split by image (seed 42): 6,000 train, 1,000 validation, 1,091 test. CNN features were extracted once and cached. The vocabulary was fitted on the training split. Validation loss drives early stopping; the test split is used once for BLEU.
+
+\subsection{Parameter Settings}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Settings.}
+\begin{tabular}{@{}p{2.2cm}p{5.5cm}@{}}
+\toprule
+\hd{Item} & \hd{Value}\\
+\midrule
+Encoders & frozen ResNet-50 (2048-d) / EfficientNet-B0 (1280-d), 224$\times$224, ImageNet weights\\
+Decoder & embedding 256, LSTM 256, image dense 256 (ReLU), merge by addition, MLP 256$\to$vocab\\
+Regularisation & dropout 0.4, gradient clipping 5\\
+Training & Adam, lr 1e-3, batch 256, max 25 epochs, early stopping (patience 3) on validation loss\\
+Decoding & greedy; beam search $k$=3, 5 (length-normalised)\\
+Platform & \TODO{Colab/Kaggle, GPU model}; training time \TODO{x s (Model 1), x s (Model 2)}\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[H]
+\centering\footnotesize
+\caption{Test BLEU on 1,091 images (5 references each).}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\hd{Model} & \hd{Decoding} & \hd{B-1} & \hd{B-2} & \hd{B-3} & \hd{B-4} & \hd{Distinct}\\
+\midrule
+\TODO{copy the six rows} & & & & & &\\
+\bottomrule
+\end{tabular}
+\vspace{-3pt}
+\end{table}
+\textbf{Beam search.} \TODO{Does beam search raise BLEU for each model? Does it make captions more generic? Use results.csv and the frequent-captions printout.}
+
+\textbf{Safe, repetitive captions.} \TODO{Why models output generic captions like ``a dog runs through the grass''; what the distinct-word count (number) shows compared with the training vocabulary.}
+
+\textbf{Common errors.} \TODO{After reading your six examples and more test captions: counting, colours, actions, gender or other assumptions, with examples you saw.}
+
+\textbf{Limitations.} Frozen encoders, a small dataset, one run per model (no repeated seeds), and BLEU rewards n-gram overlap, not meaning.
+
+\section{Conclusion}
+\TODO{Two or three sentences: what worked, what did not, what to try next, e.g.\ attention or BLIP comparison.}
+
+\section*{\color{navy}\small\scshape AI Use Disclosure}
+{\footnotesize I used Claude (Anthropic) to write the notebook code and to draft the report structure and text. The following parts were generated or substantially assisted by AI: the C3 notebook and all report sections. I verified this content by running the notebook, checking every number, table and figure against its outputs, and reading the generated captions. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.}
+
+\section*{\color{navy}\small\scshape References}
+{\footnotesize
+[1] M.\ Hodosh, P.\ Young and J.\ Hockenmaier, ``Framing image description as a ranking task,'' \textit{JAIR}, 47:853--899, 2013.\\[0pt]
+[2] K.\ He et al., ``Deep residual learning for image recognition,'' CVPR, 2016.\\[0pt]
+[3] M.\ Tan and Q.\ Le, ``EfficientNet,'' ICML, 2019.\\[0pt]
+[4] O.\ Vinyals et al., ``Show and tell: A neural image caption generator,'' CVPR, 2015.\\[0pt]
+[5] Flickr8k, Kaggle, \url{https://www.kaggle.com/datasets/adityajn105/flickr8k}.}
+\end{document}
